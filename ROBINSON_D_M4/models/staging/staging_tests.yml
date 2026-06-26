@@ -1,0 +1,80 @@
+version: 2
+
+models:
+  # ------------------------------------------------------------
+  # raw_news — single-column primary key (news_id)
+  # ------------------------------------------------------------
+  - name: raw_news
+    description: 'Cleaned staging model for news articles'
+    columns:
+      - name: news_id
+        description: 'Primary key for news articles'
+        data_tests:
+          - not_null
+          - unique
+      - name: category
+        description: 'News category'
+        data_tests:
+          - not_null
+      - name: headline
+        description: 'Article headline'
+        data_tests:
+          - not_null
+      - name: article_date
+        description: 'Date of the article'
+        data_tests:
+          - not_null
+
+  # ------------------------------------------------------------
+  # raw_stocks — composite primary key (symbol + quoted_date)
+  # ------------------------------------------------------------
+  - name: raw_stocks
+    description: 'Cleaned staging model for stock price data'
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - symbol
+              - quoted_date
+    columns:
+      - name: symbol
+        description: 'Stock ticker symbol'
+        data_tests:
+          - not_null
+      - name: quoted_date
+        description: 'Date of the stock quote'
+        data_tests:
+          - not_null
+      - name: price
+        description: 'Stock price'
+        data_tests:
+          - not_null
+
+  # ------------------------------------------------------------
+  # raw_weather — composite primary key (weather_date + city)
+  # ------------------------------------------------------------
+  - name: raw_weather
+    description: 'Cleaned staging model for weather data'
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - weather_date
+              - city
+    columns:
+      - name: weather_date
+        description: 'Date of the weather record'
+        data_tests:
+          - not_null
+      - name: city
+        description: 'City name'
+        data_tests:
+          - not_null
+      - name: max_temp
+        description: 'Maximum temperature'
+        data_tests:
+          - not_null
+      - name: min_temp
+        description: 'Minimum temperature'
+        data_tests:
+          - not_null
