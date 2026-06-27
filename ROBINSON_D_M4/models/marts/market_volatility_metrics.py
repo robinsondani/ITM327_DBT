@@ -51,7 +51,7 @@
 #
 # SNOWPARK HINT:
 #   Reference warehouse models using dbt.ref() — same concept as
-#   {{ ref() }} in SQL but for Python:
+#   ref() in SQL but for Python:
 #
 #     stocks_df = dbt.ref('fct_daily_stocks')
 #
@@ -72,9 +72,32 @@ from snowflake.snowpark.functions import sum as sum_, when, lit
 
 
 def model(dbt, session):
-    # TODO: Reference your warehouse models via dbt.ref()
-    # TODO: Compute derived columns before aggregation
-    # TODO: Aggregate per symbol using .groupBy().agg()
-    # TODO: Join Cortex sentiment scores via session.sql()
-    # TODO: Return the final Snowpark DataFrame
-    pass
+    # Reference warehouse models via dbt.ref()
+    stocks_df = dbt.ref("fct_daily_stocks")
+
+    # Aggregate per symbol
+    from snowflake.snowpark.functions import col, avg, stddev, count
+    from snowflake.snowpark.functions import max as max_, min as min_
+    from snowflake.snowpark.functions import sum as sum_, when
+
+    result = (
+        stocks_df
+        .groupBy("SYMBOL")
+        .agg(
+            count("TRADE_DATE").alias("TRADING_DAYS"),
+            min_("TRADE_DATE").alias("FIRST_TRADE_DATE"),
+            max_("TRADE_DATE").alias("LAST_TRADE_DATE"),
+            max_("HIGH").alias("PERIOD_HIGH"),
+            min_("LOW").alias("PERIOD_LOW"),
+            avg("CLOSE").alias("AVG_CLOSE"),
+            avg("VOLUME").alias("AVG_DAILY_VOLUME"),
+            sum_("VOLUME").alias("TOTAL_VOLUME"),
+            avg("DAILY_RANGE").alias("AVG_DAILY_RANGE"),
+            stddev("PCT_CHANGE").alias("RETURN_VOLATILITY"),
+            avg("PCT_CHANGE").alias("AVG_DAILY_RETURN_PCT"),
+            sum_(when(col("DAILY_CHANGE") > 0, 1).otherwise(0)).alias("UP_DAYS"),
+            sum_(when(col("DAILY_CHANGE") < 0, 1).otherwise(0)).alias("DOWN_DAYS"),
+        )
+    )
+
+    return result

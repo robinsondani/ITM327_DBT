@@ -1,0 +1,153 @@
+version: 2
+
+models:
+
+  # ------------------------------------------------------------
+  # dim_date — single-column primary key (date_key)
+  # ------------------------------------------------------------
+  - name: dim_date
+    description: Generated calendar dimension — one row per calendar date.
+    columns:
+      - name: date_key
+        description: Primary key — the calendar date.
+        data_tests:
+          - not_null
+          - unique
+      - name: year
+        description: Calendar year.
+        data_tests:
+          - not_null
+      - name: month_num
+        description: Month number (1–12).
+        data_tests:
+          - not_null
+
+  # ------------------------------------------------------------
+  # dim_symbols — single-column primary key (symbol)
+  # ------------------------------------------------------------
+  - name: dim_symbols
+    description: One descriptive row per stock ticker derived from trading history.
+    columns:
+      - name: symbol
+        description: Primary key — stock ticker symbol (e.g., AAPL).
+        data_tests:
+          - not_null
+          - unique
+      - name: first_seen_date
+        description: Earliest date this symbol appears in the dataset.
+        data_tests:
+          - not_null
+      - name: all_time_high
+        description: Highest HIGH value ever recorded for this symbol.
+        data_tests:
+          - not_null
+
+  # ------------------------------------------------------------
+  # dim_weather_cities — single-column primary key (city)
+  # ------------------------------------------------------------
+  - name: dim_weather_cities
+    description: One descriptive row per financial hub city derived from weather history.
+    columns:
+      - name: city
+        description: Primary key — financial hub city name.
+        data_tests:
+          - not_null
+          - unique
+      - name: first_observation_date
+        description: Earliest date weather was recorded for this city.
+        data_tests:
+          - not_null
+      - name: avg_max_temp
+        description: Average maximum temperature across all observations.
+        data_tests:
+          - not_null
+
+  # ------------------------------------------------------------
+  # dim_news — single-column primary key (news_id)
+  #            two foreign key columns worth testing for not_null
+  # ------------------------------------------------------------
+  - name: dim_news
+    description: One clean row per news article — descriptive dimension data.
+    columns:
+      - name: news_id
+        description: Primary key — unique article identifier.
+        data_tests:
+          - not_null
+          - unique
+      - name: symbol
+        description: Foreign key to dim_symbols — stock ticker this article covers.
+        data_tests:
+          - not_null
+      - name: date_key
+        description: Foreign key to dim_date — publication date of the article.
+        data_tests:
+          - not_null
+      - name: headline
+        description: Article headline.
+        data_tests:
+          - not_null
+
+  # ------------------------------------------------------------
+  # fct_daily_stocks — composite primary key (symbol + trade_date)
+  # ------------------------------------------------------------
+  - name: fct_daily_stocks
+    description: One row per stock symbol per trading day with derived price metrics.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - symbol
+              - trade_date
+    columns:
+      - name: symbol
+        description: Stock ticker symbol — part of composite primary key.
+        data_tests:
+          - not_null
+      - name: trade_date
+        description: Trading date — part of composite primary key.
+        data_tests:
+          - not_null
+      - name: close
+        description: Closing price for the trading day.
+        data_tests:
+          - not_null
+      - name: volume
+        description: Total shares traded.
+        data_tests:
+          - not_null
+      - name: direction
+        description: Price movement direction derived from CLOSE vs OPEN.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['UP', 'DOWN', 'FLAT']
+
+  # ------------------------------------------------------------
+  # fct_daily_weather — composite primary key (weather_date + city)
+  # ------------------------------------------------------------
+  - name: fct_daily_weather
+    description: One row per city per observation day — pass-through from staging.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - weather_date
+              - city
+    columns:
+      - name: weather_date
+        description: Observation date — part of composite primary key.
+        data_tests:
+          - not_null
+      - name: city
+        description: City name — part of composite primary key.
+        data_tests:
+          - not_null
+      - name: max_temp
+        description: Maximum temperature for the day (Celsius).
+        data_tests:
+          - not_null
+      - name: min_temp
+        description: Minimum temperature for the day (Celsius).
+        data_tests:
+          - not_null
