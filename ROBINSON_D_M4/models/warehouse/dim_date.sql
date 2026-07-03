@@ -2,15 +2,33 @@
 -- dim_date
 -- Dimension table: one row per calendar date
 -- Grain: DATE_KEY
--- Source: generated — no source table needed
+-- Source: generated from the staging date ranges
 -- ============================================================
--- Date range covers 2023-01-01 through ~2026-12-30 (365*4 rows).
--- Adjust ROWCOUNT if your data extends further back or forward.
+-- The date spine is built from the earliest and latest dates
+-- found in the staging models so the dimension covers the data
+-- actually present in the warehouse.
 
-WITH date_spine AS (
+WITH date_bounds AS (
     SELECT
-        DATEADD(DAY, SEQ4(), '2023-01-01'::DATE) AS DATE_KEY
-    FROM TABLE(GENERATOR(ROWCOUNT => 365 * 4))
+        LEAST(
+            COALESCE((SELECT MIN(quoted_date) FROM {{ ref('raw_stocks') }}), CURRENT_DATE()),
+            COALESCE((SELECT MIN(weather_date) FROM {{ ref('raw_weather') }}), CURRENT_DATE()),
+            COALESCE((SELECT MIN(CAST(article_date AS DATE)) FROM {{ ref('raw_news') }}), CURRENT_DATE())
+        ) AS start_date,
+        GREATEST(
+            COALESCE((SELECT MAX(quoted_date) FROM {{ ref('raw_stocks') }}), CURRENT_DATE()),
+            COALESCE((SELECT MAX(weather_date) FROM {{ ref('raw_weather') }}), CURRENT_DATE()),
+            COALESCE((SELECT MAX(CAST(article_date AS DATE)) FROM {{ ref('raw_news') }}), CURRENT_DATE())
+        ) AS end_date
+),
+
+date_spine AS (
+    SELECT
+        DATEADD(DAY, SEQ4(), start_date) AS DATE_KEY,
+        start_date,
+        end_date
+    FROM date_bounds,
+    TABLE(GENERATOR(ROWCOUNT => 5000))
 )
 
 SELECT
@@ -31,7 +49,7 @@ SELECT
     -- Business flags
     DAYOFWEEKISO(DATE_KEY) IN (6, 7)            AS IS_WEEKEND,
     DAYOFWEEKISO(DATE_KEY) NOT IN (6, 7)        AS IS_WEEKDAY,
-    DAYOFWEEKISO(DATE_KEY) NOT IN (6, 7)        AS IS_TRADING_DAY,  -- approx: excludes weekends only
+    DAYOFWEEKISO(DATE_KEY) NOT IN (6, 7)        AS IS_TRADING_DAY,
 
     -- Convenience flags
     DATE_KEY = LAST_DAY(DATE_KEY)               AS IS_MONTH_END,
@@ -39,4 +57,3 @@ SELECT
     DATE_KEY = LAST_DAY(DATE_KEY, 'year')       AS IS_YEAR_END
 
 FROM date_spine
-WHERE DATE_KEY <= CURRENT_DATE() + INTERVAL '1 YEAR'
