@@ -1,0 +1,31 @@
+version: 2
+
+models:
+  - name: stock_news_daily
+    description: Daily stock performance enriched with news coverage and distance from all-time high.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - symbol
+              - trade_date
+    columns:
+      - name: symbol
+        description: Stock ticker symbol — part of the mart grain.
+        tests:
+          - not_null
+      - name: trade_date
+        description: Trading date — part of the mart grain.
+        tests:
+          - not_null
+      - name: close
+        description: Closing price for the trading day.
+        tests:
+          - not_null
+      - name: direction
+        description: Derived daily price movement direction.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['UP', 'DOWN', 'FLAT']
