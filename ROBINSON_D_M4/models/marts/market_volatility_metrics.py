@@ -66,19 +66,53 @@
 #
 # ============================================================
 
-from snowflake.snowpark.functions import col, avg, stddev, count
-from snowflake.snowpark.functions import max as max_, min as min_
-from snowflake.snowpark.functions import sum as sum_, when, lit
+from snowflake.snowpark.functions import (
+    avg,
+    coalesce,
+    col,
+    count,
+    lit,
+    max as max_,
+    min as min_,
+    stddev,
+    sum as sum_,
+    when,
+)
 
 
 def model(dbt, session):
-    # Reference warehouse models via dbt.ref()
     stocks_df = dbt.ref("fct_daily_stocks")
+    news_df = dbt.ref("dim_news")
 
-    # Aggregate per symbol
-    from snowflake.snowpark.functions import col, avg, stddev, count
-    from snowflake.snowpark.functions import max as max_, min as min_
-    from snowflake.snowpark.functions import sum as sum_, when
+    news_df = (
+        news_df.select(
+            col("SYMBOL").alias("SYMBOL"),
+            col("DATE_KEY").alias("TRADE_DATE"),
+            col("HEADLINE"),
+            col("PUBLISHED_AT"),
+        )
+    )
+    news_df.create_or_replace_temp_view("news_stage_view")
+
+    news_by_symbol_df = session.sql(
+        """
+        SELECT
+            SYMBOL,
+            LISTAGG(HEADLINE, ' | ') WITHIN GROUP (ORDER BY PUBLISHED_AT) AS HEADLINES
+        FROM news_stage_view
+        GROUP BY SYMBOL
+        """
+    )
+    news_by_symbol_df.create_or_replace_temp_view("news_sentiment_view")
+
+    sentiment_df = session.sql(
+        """
+        SELECT
+            SYMBOL,
+            SNOWFLAKE.CORTEX.SENTIMENT(HEADLINES) AS SENTIMENT_SCORE
+        FROM news_sentiment_view
+        """
+    )
 
     result = (
         stocks_df
@@ -93,11 +127,13 @@ def model(dbt, session):
             avg("VOLUME").alias("AVG_DAILY_VOLUME"),
             sum_("VOLUME").alias("TOTAL_VOLUME"),
             avg("DAILY_RANGE").alias("AVG_DAILY_RANGE"),
-            stddev("PCT_CHANGE").alias("RETURN_VOLATILITY"),
+            coalesce(stddev("PCT_CHANGE"), lit(0.0)).alias("RETURN_VOLATILITY"),
             avg("PCT_CHANGE").alias("AVG_DAILY_RETURN_PCT"),
             sum_(when(col("DAILY_CHANGE") > 0, 1).otherwise(0)).alias("UP_DAYS"),
             sum_(when(col("DAILY_CHANGE") < 0, 1).otherwise(0)).alias("DOWN_DAYS"),
         )
+        .join(sentiment_df, "SYMBOL", "left")
+        .withColumn("SENTIMENT_SCORE", coalesce(col("SENTIMENT_SCORE"), lit(0.0)))
     )
 
     return result

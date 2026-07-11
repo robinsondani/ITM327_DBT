@@ -45,4 +45,38 @@
 --
 -- ============================================================
 
--- TODO: Write your SELECT statement below
+WITH stock_daily_summary AS (
+    SELECT
+        trade_date,
+        COUNT(DISTINCT symbol) AS stocks_tracked,
+        ROUND(AVG(pct_change), 4) AS avg_pct_change,
+        ROUND(AVG(daily_range), 4) AS avg_daily_range,
+        SUM(volume) AS total_market_volume,
+        SUM(CASE WHEN direction = 'UP' THEN 1 ELSE 0 END) AS stocks_up,
+        SUM(CASE WHEN direction = 'DOWN' THEN 1 ELSE 0 END) AS stocks_down,
+        SUM(CASE WHEN direction = 'FLAT' THEN 1 ELSE 0 END) AS stocks_flat
+    FROM {{ ref('fct_daily_stocks') }}
+    GROUP BY trade_date
+)
+
+SELECT
+    w.weather_date AS date_key,
+    w.city,
+    w.max_temp,
+    w.min_temp,
+    w.precip,
+    w.max_wind,
+    c.avg_max_temp AS city_normal_max_temp,
+    ROUND(w.max_temp - c.avg_max_temp, 2) AS temp_deviation_from_normal,
+    s.stocks_tracked,
+    s.avg_pct_change,
+    s.avg_daily_range,
+    s.total_market_volume,
+    s.stocks_up,
+    s.stocks_down,
+    s.stocks_flat
+FROM {{ ref('fct_daily_weather') }} AS w
+LEFT JOIN {{ ref('dim_weather_cities') }} AS c
+    ON w.city = c.city
+LEFT JOIN stock_daily_summary AS s
+    ON w.weather_date = s.trade_date
